@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KanaWave — Romaji Lyrics & Audio Mode",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Audio-only toggle for YouTube Music and Spotify, plus romanized Japanese, Korean and Chinese lyrics from Genius in a small popup.",
   "permissions": [
     "storage",

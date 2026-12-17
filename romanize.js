@@ -1,11 +1,11 @@
 // Romanization for Japanese (kuromoji + wanakana), Korean (Revised Romanization,
-// built in) and Chinese (pinyin-pro). Works in the side panel and in Node for tests.
+// built in) and Chinese (pinyin-pro). readings.js corrects what the Japanese dictionary gets wrong.
 (function (global) {
   'use strict';
 
   const RE_HANGUL = /[가-힣]/;
   const RE_KANA = /[぀-ゟ゠-ヿㇰ-ㇿｦ-ﾟ]/;
-  const RE_HAN = /[㐀-䶿一-鿿豈-﫿]/;
+  const RE_HAN = /\p{sc=Han}/u; // also 々 and the rare kanji outside the basic range
   const RE_HEADER = /^\s*\[.*\]\s*$/; // Genius section headers like [Chorus]
 
   // ---------- Korean ----------
@@ -90,44 +90,87 @@
   }
 
   const PARTICLE = { 'は': 'ワ', 'へ': 'エ', 'を': 'オ' };
-  const PUNCT = { '、': ',', '。': '.', '！': '!', '？': '?', '「': '"', '」': '"', '『': '"', '』': '"', '（': '(', '）': ')', '～': '~', '・': ' ', '…': '...', '　': ' ' };
+  const PUNCT = { '、': ',', '。': '.', '！': '!', '？': '?', '「': '"', '」': '"', '『': '"', '』': '"', '（': '(', '）': ')', '～': '~', '・': ' ', '…': '...', '　': ' ', '，': ',', '．': '.', '：': ':', '”': '"', '“': '"', '’': "'", '‘': "'" };
+  const OPEN = /^[「『（(\[“‘]$/;
+  const CLOSE = /^([」』）)\],.!?~:;”’、。！？～…，．：]|\.\.\.)+$/;
   const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ee', 'ō': 'ou' };
+  const toKata = (t) => t.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 
-  function japanese(tokenizer, line) {
-    const wk = global.wanakana;
-    const words = []; // each: {kana, latin}
-    let prev = null;
-    for (const t of tokenizer.tokenize(line)) {
-      const surf = t.surface_form;
-      if (/^\s+$/.test(surf)) { prev = null; continue; }
-      if (t.pos === '記号' || PUNCT[surf]) {
-        words.push({ text: [...surf].map((c) => PUNCT[c] || c).join(''), punct: true });
-        prev = null;
-        continue;
+  // Sounds of foreign words that wanakana spells out letter by letter (ファ → fua).
+  const FOREIGN = {
+    'ファ': 'fa', 'フィ': 'fi', 'フェ': 'fe', 'フォ': 'fo', 'フュ': 'fyu', 'ティ': 'ti', 'ディ': 'di', 'トゥ': 'tu', 'ドゥ': 'du', 'テュ': 'tyu', 'デュ': 'dyu',
+    'ウィ': 'wi', 'ウェ': 'we', 'ウォ': 'wo', 'ヴァ': 'va', 'ヴィ': 'vi', 'ヴェ': 've', 'ヴォ': 'vo', 'ヴ': 'vu', 'ツァ': 'tsa', 'ツェ': 'tse', 'ツォ': 'tso',
+    'チェ': 'che', 'シェ': 'she', 'ジェ': 'je', 'イェ': 'ye', 'クァ': 'kwa', 'クィ': 'kwi', 'クェ': 'kwe', 'クォ': 'kwo', 'グァ': 'gwa'
+  };
+  const RE_FOREIGN = new RegExp('(ッ*)(' + Object.keys(FOREIGN).sort((x, y) => y.length - x.length).join('|') + ')(ー*)', 'g');
+  function toRomaji(kana) {
+    const k = toKata(kana).replace(RE_FOREIGN, (_, small, sound, long) => {
+      const r = FOREIGN[sound];
+      return (r.startsWith('ch') ? 't' : r[0]).repeat(small.length) + r + r.slice(-1).repeat(long.length);
+    });
+    return global.wanakana.toRomaji(k).replace(/[āīūēō]/g, (c) => MACRON[c]);
+  }
+
+  // Latin text inside a Japanese line stays exactly as it is. A number before a counter (2人) doesn't count.
+  const RE_LATIN = /[!-~À-ɏ]*[A-Za-zÀ-ɏ][!-~À-ɏ]*(?:\s+[!-~À-ɏ]*[A-Za-zÀ-ɏ][!-~À-ɏ]*)*/g;
+
+  function japanese(tokenizer, line, { asName = false } = {}) {
+    const fix = asName ? null : global.JaReadings; // the corrections are for lyrics, where 正義 isn't Masayoshi
+    let text = line.normalize('NFC').replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+    let written = [];
+    if (fix) ({ text, written } = fix.useWrittenReadings(tokenizer, text));
+
+    const words = []; // {text, kind: 'word' | 'latin' | 'open' | 'close' | 'mark'}
+    let prev = null;  // the word that the next token may belong to
+    const addJapanese = (part) => {
+      for (const t of fix ? fix.read(tokenizer, part, written) : tokenizer.tokenize(part)) {
+        const surf = t.surface_form;
+        if (/^\s+$/.test(surf)) { prev = null; continue; }
+        if (/^[ーｰ〜～]+$/.test(surf) && prev) { prev.text += 'ー'; continue; } // a drawn-out sound: こーゆー
+        if ((t.pos === '記号' && !RE_HAN.test(surf)) || PUNCT[surf] || /^[!-/:-@[-`{-~]+$/.test(surf)) {
+          words.push({ text: [...surf].map((c) => PUNCT[c] || c).join(''), kind: OPEN.test(surf) ? 'open' : CLOSE.test(surf) ? 'close' : 'mark' });
+          prev = null;
+          continue;
+        }
+        let reading = t.reading && t.reading !== '*' ? t.reading : surf;
+        if (t.pos === '助詞' && PARTICLE[surf]) reading = PARTICLE[surf];
+        const verbal = t.pos === '動詞' || t.pos === '形容詞' || t.pos === '助動詞';
+        const attach = prev && (
+          (t.pos === '助動詞' && (prev.verbal || prev.surf === 'ん' || /^(じゃ|では)$/.test(prev.surf))) ||
+          (t.pos === '名詞' && surf === 'ん') ||
+          /^[ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ]/.test(surf) || // a sound cut in two
+          t.pos_detail_1 === '接尾' ||
+          (t.pos === '動詞' && t.pos_detail_1 === '非自立') ||
+          (t.pos === '助詞' && t.pos_detail_1 === '接続助詞' && /^(て|で|ば|ちゃ|じゃ|ちゃう)$/.test(surf)) ||
+          /[ッっ]$/.test(prev.text)
+        );
+        if (attach) prev.text += reading;
+        else words.push(prev = { text: reading, kind: 'word' });
+        prev.verbal = verbal;
+        prev.surf = surf;
       }
-      let reading = t.reading && t.reading !== '*' ? t.reading : surf;
-      if (t.pos === '助詞' && PARTICLE[surf]) reading = PARTICLE[surf];
-      const attach = prev && !prev.punct && (
-        t.pos === '助動詞' ||
-        t.pos_detail_1 === '接尾' ||
-        (t.pos === '動詞' && t.pos_detail_1 === '非自立') ||
-        (t.pos === '助詞' && t.pos_detail_1 === '接続助詞' && /^(て|で|ちゃ|じゃ|ちゃう)$/.test(surf)) ||
-        /[ッっ]$/.test(prev.text)
-      );
-      if (attach) {
-        prev.text += reading;
-      } else {
-        prev = { text: reading };
-        words.push(prev);
-      }
+    };
+
+    let at = 0;
+    for (const m of text.matchAll(RE_LATIN)) {
+      let latin = m[0];
+      const after = text[m.index + latin.length] || '';
+      if (RE_HAN.test(after) || /[つヶヵ]/.test(after)) latin = latin.replace(/\d+$/, '');
+      addJapanese(text.slice(at, m.index));
+      words.push({ text: latin.trim(), kind: 'latin' });
+      prev = null;
+      at = m.index + latin.length;
     }
+    addJapanese(text.slice(at));
+
     let out = '';
+    let glue = true; // no space before the next word
     for (const w of words) {
-      const r = w.punct ? w.text : wk.toRomaji(w.text);
-      if (w.punct && /^[,.!?)~"]/.test(r) && !/^"/.test(r)) out = out.trimEnd() + r + ' ';
-      else out += r + ' ';
+      const r = w.kind === 'word' ? toRomaji(w.text) : w.text;
+      out += (glue || w.kind === 'close' ? '' : ' ') + r;
+      glue = w.kind === 'open';
     }
-    return out.replace(/[āīūēō]/g, (c) => MACRON[c]).replace(/\s+/g, ' ').trim();
+    return out.replace(/\s+/g, ' ').trim();
   }
 
   // ---------- Detection ----------
@@ -142,22 +185,27 @@
     return { lang, kana, hangul, han };
   }
 
+  // Kanji that still have no Japanese reading (Chinese-only characters) get pinyin.
+  const noKanjiLeft = (roman) => roman.replace(/\p{sc=Han}+/gu, (han) => ' ' + chinese(han) + ' ').replace(/\s+/g, ' ').trim();
+
   // Returns [{orig, roman}] where roman is null when the line needs nothing.
   async function romanizeLyrics(text, opts = {}) {
     const { lang } = analyze(text);
     const lines = text.split('\n');
-    const needsJa = lang === 'ja' && lines.some((l) => RE_KANA.test(l) || RE_HAN.test(l));
-    const tokenizer = needsJa ? await loadJapanese(opts.dicPath || 'lib/dict/') : null;
+    // Lines with kana are Japanese in any song. Lines with only kanji go with the rest of the song.
+    const isJa = (l) => RE_KANA.test(l) || (lang === 'ja' && RE_HAN.test(l));
+    const tokenizer = lines.some(isJa) ? await loadJapanese(opts.dicPath || 'lib/dict/') : null;
     return lines.map((orig) => {
       if (!orig.trim() || RE_HEADER.test(orig)) return { orig, roman: null, header: RE_HEADER.test(orig) };
       let roman = null;
-      if (RE_HANGUL.test(orig)) roman = korean(orig);
-      else if ((RE_KANA.test(orig) || RE_HAN.test(orig)) && tokenizer) {
-        roman = japanese(tokenizer, orig);
-        // A Chinese line inside a Japanese song: the dictionary can't read it, so use pinyin.
-        if (RE_HAN.test(roman) && !RE_KANA.test(orig)) roman = chinese(orig);
-      }
-      else if (RE_HAN.test(orig)) roman = chinese(orig);
+      if (tokenizer && isJa(orig)) {
+        roman = japanese(tokenizer, RE_HANGUL.test(orig) ? korean(orig) : orig);
+        // A Chinese line inside a Japanese song: read all of it as Chinese.
+        if (RE_HAN.test(roman)) roman = RE_KANA.test(orig) ? noKanjiLeft(roman) : chinese(orig);
+      } else if (RE_HANGUL.test(orig)) {
+        roman = korean(orig);
+        if (RE_HAN.test(roman)) roman = noKanjiLeft(roman);
+      } else if (RE_HAN.test(orig)) roman = chinese(orig);
       return { orig, roman };
     });
   }
@@ -168,7 +216,7 @@
     const tokenizer = needsJa ? await loadJapanese(opts.dicPath || 'lib/dict/') : null;
     return names.map((n) => {
       if (RE_HANGUL.test(n)) return [korean(n)];
-      const out = tokenizer ? [japanese(tokenizer, n)] : [];
+      const out = tokenizer ? [...new Set([japanese(tokenizer, n, { asName: true }), japanese(tokenizer, n)])] : [];
       if (RE_HAN.test(n) && !RE_KANA.test(n) && global.pinyinPro) out.push(global.pinyinPro.pinyin(n, { toneType: 'none', nonZh: 'consecutive' }));
       return out;
     });

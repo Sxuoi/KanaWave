@@ -22,6 +22,8 @@ video so you only listen.
 
 ### Romanized lyrics
 - Japanese becomes romaji, Korean uses Revised Romanization, and Chinese becomes pinyin with tone marks.
+- Words are read the way songs use them: 一人 is *hitori*, 側に is *soba ni*, 二十歳 is *hatachi*. If the lyrics
+  spell out a reading, like 真実(うそ), that one is used.
 - The romanized line sits under the original. You can also show only the romanized line, or turn it off.
 - English, Indonesian and other Latin-script lyrics stay as they are.
 
@@ -113,8 +115,9 @@ Press ⚙ in the popup for the settings:
 - **An ad still plays on Spotify:** the Spotify ad blocker is off unless you turn it on. If it's on, reload the
   Spotify tab.
 - **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
-- **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
-  readings.
+- **A romanized word looks wrong:** many kanji have several readings, and singers sometimes use their own (運命 sung
+  as *sadame*), so some words will still be wrong. Please [open an issue](https://github.com/Sxuoi/KanaWave/issues)
+  with the word and the song.
 - **It stopped working on a site:** YouTube Music or Spotify may have changed their page. Please
   [open an issue](https://github.com/Sxuoi/KanaWave/issues) with the song and what you see.
 
@@ -137,6 +140,7 @@ happens on your computer, and your timing fixes are stored in your browser.
 | `lyrics.js` | Lyrics search on Genius and LRCLIB |
 | `match.js` | Decides whether a search result is really the song that's playing |
 | `romanize.js`, `offscreen.*` | Romanization, and the hidden page that keeps the dictionary loaded |
+| `readings.js` | Corrects Japanese words, numbers and rare kanji that the dictionary misreads |
 | `lib/` | Bundled libraries and the Japanese dictionary, with their licenses |
 
 ## Credits
@@ -145,6 +149,7 @@ happens on your computer, and your timing fixes are stored in your browser.
   reads Japanese text
 - [WanaKana](https://github.com/WaniKani/WanaKana) (MIT): kana to romaji
 - [pinyin-pro](https://github.com/zh-lx/pinyin-pro) (MIT): Chinese to pinyin
+- [Unihan database](https://www.unicode.org/charts/unihan.html) (Unicode License): readings of rare kanji
 - Lyrics from Genius and LRCLIB, album covers from Apple's iTunes Search
 
 KanaWave isn't affiliated with YouTube, Spotify, Genius, LRCLIB or Apple.
