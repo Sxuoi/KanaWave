@@ -14,12 +14,15 @@
   const STEP = 0.5;      // seconds per press of Later / Sooner
 
   let song = null;       // {id, title, artist, duration} the lyrics are for
+  let searched = false;  // the search for this song is done
   let versions = [];     // timed lyrics found for it, best first
   let cur = 0;           // which version is shown
   let bestId = null;     // the version picked without the user's help
   let saved = {};        // this song's saved fix: {v: version id, o: {version id: offset}}
   let romanMap = new Map();
   let offset = 0;        // seconds added to the playback time
+  let wrong = false;     // these lyrics aren't this song's: show YouTube's own instead
+  let wrongSince = 0;
   let fixing = false;    // waiting for a click on the line being sung
   let note = '';
   let noteUntil = 0;
@@ -41,41 +44,6 @@
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
-  }
-
-  // ---- What's playing, from the player itself (sent by ytmusic-main.js 5 times a second).
-  let clock = null;
-  let clockAt = 0;
-  let idSince = 0;
-  document.addEventListener('kw-player', (e) => {
-    let next;
-    try { next = JSON.parse(e.detail); } catch (_) { return; }
-    if (next.id !== clock?.id) idSince = performance.now();
-    clock = next;
-    clockAt = performance.now();
-  });
-
-  // Playback position right now, filled in between two updates.
-  function position() {
-    if (!clock) return null;
-    const since = clock.playing ? Math.min(1, (performance.now() - clockAt) / 1000) : 0;
-    return clock.time + since * clock.rate;
-  }
-
-  function currentSong() {
-    if (isAd() || !clock?.id || !(clock.duration > 0) || !clock.title) return null;
-    // YouTube Music's own title and artist are cleaner than the video's, but can lag
-    // behind for a moment when the song changes.
-    const md = navigator.mediaSession?.metadata;
-    const settled = performance.now() - idSince > 1500;
-    const fromPage = md?.title && (settled || norm(md.title) === norm(clock.title));
-    if (!fromPage && !settled) return null;
-    return {
-      id: clock.id,
-      duration: clock.duration,
-      title: fromPage ? md.title : clock.title,
-      artist: (fromPage && md.artist) || clock.artist
-    };
   }
 
   // ---- Saved fixes
@@ -108,10 +76,13 @@
   // ---- Loading
   async function load(s) {
     song = s;
+    searched = false;
     versions = [];
     cur = 0;
     offset = 0;
     fixing = false;
+    wrong = false;
+    wrongSince = 0;
     noteUntil = 0;
     romanMap = new Map();
     removeView();
@@ -128,6 +99,7 @@
       if (song !== s) return;
       if (res && !res.error) break;
     }
+    searched = true;
     versions = res?.versions || [];
     bestId = res?.bestId ?? null;
     show(0);
@@ -150,6 +122,37 @@
       res.lines.forEach((l) => romanMap.set(l.orig.trim(), l.roman || ''));
       render();
     }).catch(() => {});
+  }
+
+  // ---- Is it the right song? YouTube Music often has its own plain lyrics in this tab
+  // (hidden behind ours). If the two share almost no lines, ours belong to another song.
+  function sameText(v) {
+    const own = [...document.querySelectorAll('ytmusic-description-shelf-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"] yt-formatted-string.description')]
+      .map((d) => d.textContent).sort((a, b) => b.length - a.length)[0] || '';
+    const ours = v.lines.map((l) => l.text);
+    if (CJK.test(own) !== CJK.test(ours.join(''))) return null; // romaji against kanji: can't tell
+    const share = (lines, text) => {
+      const all = norm(text);
+      const long = lines.map(norm).filter((l) => l.length >= 5);
+      return long.length < 5 ? null : long.filter((l) => all.includes(l)).length / long.length;
+    };
+    const a = share(ours, own), b = share(own.split('\n'), ours.join('\n'));
+    return a === null || b === null ? null : Math.max(a, b) >= 0.15;
+  }
+
+  function checkSong() {
+    const v = version();
+    if (!v || saved.v) return; // the user chose or fixed this one
+    if (sameText(v) !== false) {
+      wrong = false;
+      wrongSince = 0;
+      return;
+    }
+    // YouTube's text can still be the previous song's for a moment: wait before acting.
+    wrongSince = wrongSince || Date.now();
+    if (Date.now() - wrongSince < 3000) return;
+    const other = versions.findIndex((x) => sameText(x));
+    if (other >= 0) show(other); else wrong = true;
   }
 
   function removeView() {
@@ -209,7 +212,7 @@
 
   function onLine(l) {
     if (fixing) {
-      const pos = position();
+      const pos = MLR.position(song.id);
       fixing = false;
       if (pos != null) setOffset(l.t - (pos - REACTION));
     } else {
@@ -238,7 +241,7 @@
 
   function render() {
     const s = MLR.settings();
-    if (s.syncedLyrics === false || !version()) {
+    if (s.syncedLyrics === false || !version() || wrong) {
       if (MLR.syncActive || document.querySelector('.kw-sync')) removeView();
       return;
     }
@@ -262,9 +265,10 @@
   function tick() {
     const box = document.querySelector('.kw-sync');
     const v = version();
-    // Between two songs the player already reports the next one: wait for its lyrics.
-    if (!box || !v || isAd() || clock?.id !== song.id) return;
-    const t = position() + offset + LEAD;
+    if (!box || !v || isAd()) return;
+    const pos = MLR.position(song.id);
+    if (pos == null) return; // the next song has started: wait for its lyrics
+    const t = pos + offset + LEAD;
     let idx = -1;
     for (let i = 0; i < v.lines.length; i++) {
       if (v.lines[i].t <= t) idx = i; else break;
@@ -295,10 +299,16 @@
   MLR.onSettings(() => render());
 
   setInterval(() => {
-    const s = currentSong();
+    const s = MLR.song();
     // The Song and Video versions of a track have their own id and timing.
-    if (s && (s.id !== song?.id || Math.abs(s.duration - song.duration) > 2)) load(s);
-    else render();
+    if (s && (s.id !== song?.id || Math.abs(s.duration - song.duration) > 2)) {
+      load(s);
+    } else if (s && searched && !versions.length && (s.title !== song.title || s.artist !== song.artist)) {
+      load(s); // nothing found, but the page has a better name for it now
+    } else {
+      checkSong();
+      render();
+    }
   }, 500);
   setInterval(tick, 80);
 })();

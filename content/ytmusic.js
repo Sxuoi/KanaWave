@@ -9,6 +9,47 @@
   const isAd = () => !!player()?.hasAttribute('is-advertisement-playing');
   const videoId = () => new URLSearchParams(location.search).get('v') || '';
 
+  // ---- What's playing, from the player itself (sent by ytmusic-main.js 5 times a second).
+  // It always belongs to the current song. The page's own title and artist are cleaner, but
+  // around ads they are the ad's, and they lag behind when the song changes.
+  let clock = null;
+  let clockAt = 0;
+  let idSince = 0;
+  document.addEventListener('kw-player', (e) => {
+    let next;
+    try { next = JSON.parse(e.detail); } catch (_) { return; }
+    if (next.id !== clock?.id) idSince = performance.now();
+    clock = next;
+    clockAt = performance.now();
+  });
+
+  // Playback position right now, filled in between two updates. Null while it's another song.
+  MLR.position = (id) => {
+    if (!clock || clock.id !== id) return null;
+    const since = clock.playing ? Math.min(1, (performance.now() - clockAt) / 1000) : 0;
+    return clock.time + since * clock.rate;
+  };
+
+  const norm = (s) => (s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+  const alike = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+
+  // {id, title, artist, album, duration, playing, page}; `page` = the page agrees it's this song
+  MLR.song = () => {
+    if (!clock?.id || !clock.title || !(clock.duration > 0)) return null;
+    const md = navigator.mediaSession?.metadata;
+    const page = !isAd() && alike(md?.title, clock.title);
+    if (!page && performance.now() - idSince < 1500) return null; // the page may just be late
+    return {
+      id: clock.id,
+      title: page ? md.title : clock.title,
+      artist: (page && md.artist) || clock.artist,
+      album: (page && md.album) || '',
+      duration: clock.duration,
+      playing: clock.playing,
+      page
+    };
+  };
+
   // ---- Album cover over the player.
   // Real album art on YouTube Music comes from googleusercontent (square). For music
   // videos the artwork is a frame of the video (i.ytimg.com), so ask the background
@@ -17,15 +58,15 @@
   let lookingUp = '';
 
   function albumArt() {
-    const md = navigator.mediaSession?.metadata;
-    if (!md) return { src: '', key: '' };
-    const key = md.title + '|' + md.artist;
-    const square = (md.artwork || []).map((a) => a.src).find((s) => /googleusercontent\.com/.test(s));
+    const song = MLR.song();
+    if (!song) return { src: '', key: '' };
+    const key = song.title + '|' + song.artist;
+    const square = (song.page ? [...navigator.mediaSession.metadata.artwork] : []).map((a) => a.src).find((s) => /googleusercontent\.com/.test(s));
     if (square) return { src: square.replace(/=w\d+-h\d+[^&]*$/, '=w1200-h1200-l90-rj'), key };
-    if (looked.has(key)) return { src: looked.get(key) || MLR.artwork() || '', key };
+    if (looked.has(key)) return { src: looked.get(key) || (song.page && MLR.artwork()) || '', key };
     if (lookingUp !== key) {
       lookingUp = key;
-      chrome.runtime.sendMessage({ type: 'coverArt', title: md.title, artist: md.artist })
+      chrome.runtime.sendMessage({ type: 'coverArt', title: song.title, artist: song.artist })
         .then((res) => { looked.set(key, res?.url || null); })
         .catch(() => looked.set(key, null))
         .finally(() => { if (lookingUp === key) lookingUp = ''; });
@@ -96,16 +137,5 @@
     pressSong();
   }, 1000);
 
-  MLR.startNowPlaying('YouTube Music', () => {
-    if (isAd()) return null;
-    const md = navigator.mediaSession?.metadata;
-    const video = document.querySelector('ytmusic-player video');
-    let title = md?.title, artist = md?.artist, album = md?.album;
-    if (!title) {
-      title = document.querySelector('ytmusic-player-bar .title')?.textContent;
-      const by = document.querySelector('ytmusic-player-bar .byline')?.textContent || '';
-      artist = by.split('•')[0];
-    }
-    return { title, artist, album, duration: video?.duration || 0, playing: video ? !video.paused : false };
-  });
+  MLR.startNowPlaying('YouTube Music', MLR.song);
 })();

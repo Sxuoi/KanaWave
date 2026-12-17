@@ -1,12 +1,11 @@
-// Picks the best timed lyrics out of LRCLIB search results. No Chrome APIs here, so it
-// also runs in Node. LRCLIB is filled by its users: one song often has many uploads,
+// Picks the best timed lyrics out of LRCLIB search results. Needs match.js. No Chrome APIs
+// here, so it also runs in Node. LRCLIB is filled by its users: one song often has many uploads,
 // and some are seconds off or carry the wrong length. So: drop the impossible ones,
-// keep the ones as long as what's playing, then go with the timing most uploads agree on.
+// keep the ones by the same artist and as long as what's playing, then go with the timing most uploads agree on.
 (function (global) {
   'use strict';
 
-  const norm = (s) => (s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
-  const VARIANT = /\b(remix|live|sped ?up|speed ?up|slowed|nightcore|acoustic|instrumental|karaoke|cover|piano|demo|english ver\w*)\b|ライブ|リミックス|カラオケ/i;
+  const { judgeAll, VARIANT, CJK } = global.Match; // match.js
   const SAME_LENGTH = 2; // seconds: same recording
   const NEAR_LENGTH = 8; // seconds: maybe another cut, timings may be shifted
 
@@ -21,8 +20,6 @@
     }
     return out.sort((a, b) => a.t - b.t);
   }
-
-  const artistParts = (artist) => (artist || '').split(/\s*[\/,&•]\s*|\s+x\s+/).map(norm).filter(Boolean);
 
   const median = (a) => {
     const s = [...a].sort((x, y) => x - y);
@@ -61,15 +58,24 @@
 
   // Returns the usable versions, best first: [{id, name, duration, lines, approx}].
   // Versions with practically the same timing are listed once.
-  function rankTimed(results, { title = '', rawTitle = title, artist = '', duration = 0 } = {}) {
-    const parts = artistParts(artist);
-    let list = (results || [])
-      .filter((r) => r.syncedLyrics && !r.instrumental)
-      .filter((r) => !parts.length || parts.some((p) => norm(r.artistName).includes(p) || p.includes(norm(r.artistName))))
-      .map((r) => {
+  // `track` comes from Match.cleanTrack.
+  async function rankTimed(results, track, duration = 0, getReadings) {
+    const { rawTitle, artist } = track;
+    const judged = await judgeAll(track, (results || []).filter((r) => r.syncedLyrics && !r.instrumental),
+      (r) => ({ title: r.trackName, artists: [r.artistName] }), getReadings);
+    let list = judged
+      .map(({ item: r, verdict, t, a }) => {
         const lines = parseLrc(r.syncedLyrics);
         const times = lines.filter((l) => l.text).map((l) => l.t);
-        return { r, lines, times, script: scriptRank(r.syncedLyrics), off: duration ? Math.abs((r.duration || 0) - duration) : 0 };
+        return { r, lines, times, script: scriptRank(r.syncedLyrics), off: duration ? Math.abs((r.duration || 0) - duration) : 0, verdict, t, a };
+      })
+      // Same title by an artist in another script (宇多田ヒカル / Utada), or the artist's song
+      // under a translated title (廻廻奇譚 / Kaikai Kitan): only if it's exactly as long.
+      .filter((e) => {
+        if (e.verdict === 'yes') return true;
+        if (!duration || e.off > 1) return false;
+        if (e.verdict === 'maybe') return e.script > 0;
+        return e.a >= 0.8 && e.t === 0 && CJK.test(e.r.trackName) !== CJK.test(track.title);
       })
       .filter((e) => e.times.length > 1)
       // Lines after the end of the song: the upload's length or timings are wrong.
@@ -78,8 +84,8 @@
         return last <= (e.r.duration || 0) + 1 && (!duration || last <= duration + 1);
       });
 
-    const want = norm(title);
-    if (want) list = preferIfAny(list, (e) => { const n = norm(e.r.trackName); return n && (n.includes(want) || want.includes(n)); });
+    list = preferIfAny(list, (e) => e.verdict === 'yes');
+    list = preferIfAny(list, (e) => e.t >= 0.95); // "Idol" before "Idol (Anime Edit)"
     if (!VARIANT.test(rawTitle)) list = preferIfAny(list, (e) => !VARIANT.test(e.r.trackName || ''));
 
     // The same recording first; other cuts come after it, for the user to try.

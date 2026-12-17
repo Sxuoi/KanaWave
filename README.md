@@ -37,7 +37,10 @@ video so you only listen.
 - Click the extension's icon to see the lyrics of the song that's playing, without leaving the page.
 - It looks for a version romanized by people on Genius first. If there isn't one, it romanizes the original
   lyrics from Genius, and uses LRCLIB as a backup.
-- If it picks the wrong song, search for the right one in the box at the top.
+- A result only counts if the artist matches too, so a song never gets the lyrics of another song with the same
+  title. Names are compared by how they're read, so 藤井 風 and Fujii Kaze count as the same artist.
+- If it still picks the wrong song, search for the right one in the box at the top. Your choice is saved for
+  that song, and ↻ undoes it.
 
 ### Audio-only mode
 - Hides the video and shows the album cover instead.
@@ -93,6 +96,8 @@ Press ⚙ in the popup for the settings:
   the popup.
 - **The moving lyrics are early or late:** press **Fix timing** and click the line you hear. If they start right
   and drift later in the song, try another **Version**.
+- **No lyrics for a song you know has them:** KanaWave shows nothing when it can't confirm the song. Search for it
+  in the popup with the title and the artist.
 - **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
 - **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
   readings.
@@ -116,6 +121,7 @@ happens on your computer, and your timing fixes are stored in your browser.
 | `background.js` | Timed lyrics, album covers, default settings and the shortcut |
 | `timed.js` | Picks the best timed lyrics when a song has several uploads |
 | `lyrics.js` | Lyrics search on Genius and LRCLIB |
+| `match.js` | Decides whether a search result is really the song that's playing |
 | `romanize.js`, `offscreen.*` | Romanization, and the hidden page that keeps the dictionary loaded |
 | `lib/` | Bundled libraries and the Japanese dictionary, with their licenses |
 

@@ -38,7 +38,7 @@
     const current = () => {
       const t = getTrack();
       if (!t || !t.title) return null;
-      return { site, title: t.title.trim(), artist: (t.artist || '').trim(), album: (t.album || '').trim(), duration: t.duration || 0, playing: !!t.playing, artwork: MLR.artwork() };
+      return { site, title: t.title.trim(), artist: (t.artist || '').trim(), album: (t.album || '').trim(), duration: t.duration || 0, playing: !!t.playing, artwork: t.page === false ? null : MLR.artwork() };
     };
     const tick = () => {
       const t = current();

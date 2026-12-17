@@ -162,5 +162,17 @@
     });
   }
 
-  global.Romanizer = { analyze, romanizeLyrics, korean, chinese, japanese, loadJapanese };
+  // Possible Latin readings of each name. Kanji alone can be Japanese or Chinese, so both.
+  async function readNames(names, opts = {}) {
+    const needsJa = names.some((n) => !RE_HANGUL.test(n) && (RE_KANA.test(n) || RE_HAN.test(n)));
+    const tokenizer = needsJa ? await loadJapanese(opts.dicPath || 'lib/dict/') : null;
+    return names.map((n) => {
+      if (RE_HANGUL.test(n)) return [korean(n)];
+      const out = tokenizer ? [japanese(tokenizer, n)] : [];
+      if (RE_HAN.test(n) && !RE_KANA.test(n) && global.pinyinPro) out.push(global.pinyinPro.pinyin(n, { toneType: 'none', nonZh: 'consecutive' }));
+      return out;
+    });
+  }
+
+  global.Romanizer = { analyze, romanizeLyrics, readNames, korean, chinese, japanese, loadJapanese };
 })(typeof window !== 'undefined' ? window : globalThis);

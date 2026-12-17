@@ -11,7 +11,7 @@ let result = null;     // lyrics result
 let manualQuery = '';
 let reqId = 0;
 
-const keyOf = (t, q) => 'cache:' + (q ? 'q:' + q : t.title + '|' + t.artist).toLowerCase();
+const keyOf = (t, q) => 'lyrics:' + (q ? 'q:' + q : t.title + '|' + t.artist).toLowerCase();
 
 async function cacheGet(key) {
   return (await chrome.storage.local.get(key))[key] || null;
@@ -19,7 +19,7 @@ async function cacheGet(key) {
 async function cachePut(key, value) {
   await chrome.storage.local.set({ [key]: { ...value, at: Date.now() } });
   const all = await chrome.storage.local.get(null);
-  const keys = Object.keys(all).filter((k) => k.startsWith('cache:'));
+  const keys = Object.keys(all).filter((k) => k.startsWith('lyrics:'));
   if (keys.length > CACHE_MAX) {
     keys.sort((a, b) => all[a].at - all[b].at);
     await chrome.storage.local.remove(keys.slice(0, keys.length - CACHE_MAX));
@@ -45,9 +45,16 @@ async function load({ force = false } = {}) {
     let res = force ? null : await cacheGet(key);
     if (!res) {
       setStatus('Searching Genius…');
-      res = await Lyrics.findLyrics(track?.title, track?.artist, { manualQuery });
+      res = await Lyrics.findLyrics(track?.title, track?.artist, { manualQuery, duration: track?.duration, getReadings });
       if (my !== reqId) return;
-      if (res) await cachePut(key, res);
+      if (res) {
+        if (manualQuery && track) {
+          // The user corrected this song: keep their choice for next time (↻ undoes it).
+          res.chosen = true;
+          await cachePut(keyOf(track), res);
+        }
+        await cachePut(key, res);
+      }
     }
     if (my !== reqId) return;
     result = res;
@@ -56,6 +63,12 @@ async function load({ force = false } = {}) {
   } catch (e) {
     if (my === reqId) setStatus('Could not load lyrics: ' + e.message + '. If Genius asks for a check, open genius.com once in a tab, then press ↻.');
   }
+}
+
+async function getReadings(names) {
+  const res = await chrome.runtime.sendMessage({ type: 'readings', names });
+  if (!res?.lists) throw new Error(res?.error || 'no readings');
+  return res.lists;
 }
 
 async function romanizeLines(text) {
@@ -98,6 +111,8 @@ async function render(my = reqId) {
   src.append('Lyrics: ', a, ' (' + result.source + ')');
   if (result.romanizedBy) src.append(' · romanized by Genius');
   else if (settings.romanize && lang !== 'latin') src.append(' · romanized automatically');
+  if (result.chosen) src.append(' · your choice, saved for this song (↻ to undo)');
+  else if (result.unsure) src.append(" · same title, but I couldn't confirm the artist");
 }
 
 function setTrack(t) {
@@ -146,7 +161,11 @@ $('gear').addEventListener('click', () => {
   $('settings').hidden = !$('settings').hidden;
   $('gear').classList.toggle('on', !$('settings').hidden);
 });
-$('refresh').addEventListener('click', () => load({ force: true }));
+$('refresh').addEventListener('click', () => {
+  manualQuery = '';
+  $('query').value = '';
+  load({ force: true });
+});
 $('searchForm').addEventListener('submit', (e) => {
   e.preventDefault();
   manualQuery = $('query').value.trim();
