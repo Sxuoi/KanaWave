@@ -27,7 +27,10 @@ video so you only listen.
 ### Moving lyrics on YouTube Music
 - The Lyrics tab scrolls by itself and lights up the current line.
 - Click a line to jump to that part of the song.
-- If the timing is off, nudge it with **−0.5s** and **+0.5s**.
+- If the timing is off, press **Fix timing** and click the line you hear. The lyrics line up and the fix is
+  saved for that song.
+- **Later** and **Sooner** shift the lyrics by half a second, **Version** tries another upload of the timed
+  lyrics, and **Reset** removes your fix. These are saved per song too.
 - Songs without timed lyrics keep YouTube Music's normal lyrics, with the romanized lines added.
 
 ### Lyrics popup
@@ -88,6 +91,8 @@ Press ⚙ in the popup for the settings:
   updated KanaWave need one reload.
 - **"Genius search failed (403)":** open [genius.com](https://genius.com) once in a normal tab, then press ↻ in
   the popup.
+- **The moving lyrics are early or late:** press **Fix timing** and click the line you hear. If they start right
+  and drift later in the song, try another **Version**.
 - **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
 - **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
   readings.
@@ -100,7 +105,7 @@ This is an early version, so bug reports are welcome.
 
 KanaWave has no account, ads or tracking. To find lyrics and covers, it sends the song's title and artist to
 [Genius](https://genius.com), [LRCLIB](https://lrclib.net) and Apple's iTunes Search. Automatic romanization
-happens on your computer.
+happens on your computer, and your timing fixes are stored in your browser.
 
 ## Project files
 
@@ -109,6 +114,7 @@ happens on your computer.
 | `content/` | Scripts for the YouTube Music and Spotify pages |
 | `popup.*` | The toolbar popup |
 | `background.js` | Timed lyrics, album covers, default settings and the shortcut |
+| `timed.js` | Picks the best timed lyrics when a song has several uploads |
 | `lyrics.js` | Lyrics search on Genius and LRCLIB |
 | `romanize.js`, `offscreen.*` | Romanization, and the hidden page that keeps the dictionary loaded |
 | `lib/` | Bundled libraries and the Japanese dictionary, with their licenses |

@@ -73,6 +73,7 @@ ytmusic-description-shelf-renderer yt-formatted-string.description.mlr-hidden {
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   padding: 8px 0 10px;
@@ -80,7 +81,6 @@ ytmusic-description-shelf-renderer yt-formatted-string.description.mlr-hidden {
   color: rgba(255, 255, 255, 0.6);
   background: linear-gradient(#000 70%, transparent);
 }
-.kw-sync-label { margin-right: auto; }
 .kw-sync-bar button {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.85);
@@ -91,7 +91,12 @@ ytmusic-description-shelf-renderer yt-formatted-string.description.mlr-hidden {
   cursor: pointer;
 }
 .kw-sync-bar button:hover { background: rgba(255, 255, 255, 0.2); }
-.kw-sync-off { min-width: 34px; color: #ff4e45; }
+.kw-sync-bar button.kw-main { background: rgba(255, 255, 255, 0.9); color: #000; }
+.kw-sync-note { flex-basis: 100%; min-height: 1.4em; }
+/* Waiting for the user to click the line they hear. */
+.kw-fixing .kw-sync-note { color: #fff; font-weight: 600; }
+.kw-fixing .kw-line { color: rgba(255, 255, 255, 0.75); cursor: crosshair; }
+.kw-fixing .kw-line:hover { color: #ff4e45; }
 .kw-line {
   margin: 0 0 16px;
   font-size: 22px;

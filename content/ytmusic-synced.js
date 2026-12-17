@@ -3,25 +3,38 @@
 // stays in the middle of the tab; click a line to jump there. Romaji is shown
 // under each line following the same setting as the plain view.
 // If no timed lyrics match the song's length, YouTube's own lyrics stay (with romaji).
+//
+// When the timing is off, "Fix timing" + a click on the line being sung lines it up.
+// Fixes are saved per song (video id) and used every time it plays.
 (() => {
   const MLR = window.MLR;
   const CJK = /[぀-ヿ㐀-䶿一-鿿가-힣]/;
+  const LEAD = 0.2;      // light a line up slightly early: it takes a moment to fade in
+  const REACTION = 0.3;  // people click a line a moment after they hear it start
+  const STEP = 0.5;      // seconds per press of Later / Sooner
 
-  let curKey = '';
-  let data;              // undefined = still looking, null = none found, else {lines, name}
+  let song = null;       // {id, title, artist, duration} the lyrics are for
+  let versions = [];     // timed lyrics found for it, best first
+  let cur = 0;           // which version is shown
+  let bestId = null;     // the version picked without the user's help
+  let saved = {};        // this song's saved fix: {v: version id, o: {version id: offset}}
   let romanMap = new Map();
-  let offset = 0;        // seconds added to the playback time (user's ± buttons)
+  let offset = 0;        // seconds added to the playback time
+  let fixing = false;    // waiting for a click on the line being sung
+  let note = '';
+  let noteUntil = 0;
   let lastIdx = -2;
   let userScrollAt = 0;
 
-  const player = () => document.querySelector('ytmusic-player');
-  const video = () => document.querySelector('ytmusic-player video') || document.querySelector('video');
-  const isAd = () => !!player()?.hasAttribute('is-advertisement-playing');
+  const ytPlayer = () => document.querySelector('ytmusic-player');
+  const isAd = () => !!ytPlayer()?.hasAttribute('is-advertisement-playing');
   const tabRenderer = () => document.querySelector('ytmusic-tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]');
   const container = () => {
     const tr = tabRenderer();
     return tr ? tr.querySelector('ytmusic-section-list-renderer #contents') || tr : null;
   };
+  const version = () => versions[cur] || null;
+  const norm = (s) => (s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 
   function el(tag, cls, text) {
     const e = document.createElement(tag); // no innerHTML: YouTube enforces Trusted Types
@@ -30,32 +43,112 @@
     return e;
   }
 
-  function currentTrack() {
-    if (isAd()) return null;
+  // ---- What's playing, from the player itself (sent by ytmusic-main.js 5 times a second).
+  let clock = null;
+  let clockAt = 0;
+  let idSince = 0;
+  document.addEventListener('kw-player', (e) => {
+    let next;
+    try { next = JSON.parse(e.detail); } catch (_) { return; }
+    if (next.id !== clock?.id) idSince = performance.now();
+    clock = next;
+    clockAt = performance.now();
+  });
+
+  // Playback position right now, filled in between two updates.
+  function position() {
+    if (!clock) return null;
+    const since = clock.playing ? Math.min(1, (performance.now() - clockAt) / 1000) : 0;
+    return clock.time + since * clock.rate;
+  }
+
+  function currentSong() {
+    if (isAd() || !clock?.id || !(clock.duration > 0) || !clock.title) return null;
+    // YouTube Music's own title and artist are cleaner than the video's, but can lag
+    // behind for a moment when the song changes.
     const md = navigator.mediaSession?.metadata;
-    const v = video();
-    if (!md?.title || !v || !isFinite(v.duration) || v.duration <= 0) return null;
-    return { title: md.title, artist: md.artist, duration: v.duration, key: md.title + '|' + md.artist };
+    const settled = performance.now() - idSince > 1500;
+    const fromPage = md?.title && (settled || norm(md.title) === norm(clock.title));
+    if (!fromPage && !settled) return null;
+    return {
+      id: clock.id,
+      duration: clock.duration,
+      title: fromPage ? md.title : clock.title,
+      artist: (fromPage && md.artist) || clock.artist
+    };
   }
 
-  function request(t) {
-    chrome.runtime.sendMessage({ type: 'syncedLyrics', title: t.title, artist: t.artist, duration: Math.round(t.duration) })
-      .then((res) => {
-        if (curKey !== t.key) return;
-        data = res?.result?.lines?.length ? res.result : null;
-        romanMap = new Map();
-        if (data && data.lines.some((l) => CJK.test(l.text))) romanize(t.key);
-        render(true);
-      })
-      .catch(() => { if (curKey === t.key) data = null; });
+  // ---- Saved fixes
+  const saveKey = (id) => 'timing:' + id;
+  async function loadSaved(id) {
+    try {
+      return (await chrome.storage.local.get(saveKey(id)))[saveKey(id)] || {};
+    } catch (_) { return {}; }
+  }
+  function save() {
+    const v = version();
+    if (!song || !v) return;
+    const o = { ...saved.o };
+    if (offset) o[v.id] = offset; else delete o[v.id];
+    saved = { v: v.id, o };
+    // Nothing left to remember: the best version, without a fix.
+    const job = !Object.keys(o).length && v.id === bestId
+      ? chrome.storage.local.remove(saveKey(song.id))
+      : chrome.storage.local.set({ [saveKey(song.id)]: saved });
+    job.catch(() => {});
   }
 
-  function romanize(key) {
-    const text = data.lines.map((l) => l.text).join('\n');
-    chrome.runtime.sendMessage({ type: 'romanize', text }).then((res) => {
-      if (curKey !== key || !res?.lines) return;
+  function setOffset(sec) {
+    offset = Math.round(sec * 10) / 10 || 0;
+    lastIdx = -2;
+    save();
+    say(offset ? 'Saved for this song' : 'Back to the original timing');
+  }
+
+  // ---- Loading
+  async function load(s) {
+    song = s;
+    versions = [];
+    cur = 0;
+    offset = 0;
+    fixing = false;
+    noteUntil = 0;
+    romanMap = new Map();
+    removeView();
+    const mine = await loadSaved(s.id);
+    if (song !== s) return;
+    saved = mine;
+    let res = null;
+    for (const wait of [0, 3000, 10000, 30000]) { // LRCLIB can be busy for a moment
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      if (song !== s) return;
+      try {
+        res = await chrome.runtime.sendMessage({ type: 'timedLyrics', title: s.title, artist: s.artist, duration: s.duration, pinnedId: mine.v });
+      } catch (_) { return; /* the extension was reloaded: this page needs a reload too */ }
+      if (song !== s) return;
+      if (res && !res.error) break;
+    }
+    versions = res?.versions || [];
+    bestId = res?.bestId ?? null;
+    show(0);
+  }
+
+  function show(i) {
+    cur = i;
+    const v = version();
+    offset = (v && saved.o?.[v.id]) || 0;
+    fixing = false;
+    romanMap = new Map();
+    lastIdx = -2;
+    if (v?.lines.some((l) => CJK.test(l.text))) romanize(song, v);
+    render();
+  }
+
+  function romanize(s, v) {
+    chrome.runtime.sendMessage({ type: 'romanize', text: v.lines.map((l) => l.text).join('\n') }).then((res) => {
+      if (song !== s || version() !== v || !res?.lines) return;
       res.lines.forEach((l) => romanMap.set(l.orig.trim(), l.roman || ''));
-      render(true);
+      render();
     }).catch(() => {});
   }
 
@@ -65,73 +158,116 @@
     MLR.syncActive = false;
   }
 
+  // ---- Timing bar
+  function button(text, title, onClick, cls) {
+    const b = el('button', cls || '', text);
+    b.type = 'button';
+    b.title = title;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function say(text) {
+    note = text;
+    noteUntil = Date.now() + 2500;
+    updateBar();
+  }
+
+  function updateBar() {
+    const box = document.querySelector('.kw-sync');
+    if (!box || !version()) return;
+    box.classList.toggle('kw-fixing', fixing);
+    box.querySelector('.kw-fix').textContent = fixing ? 'Cancel' : 'Fix timing';
+    box.querySelector('.kw-reset').hidden = !offset || fixing;
+    let text = '';
+    if (fixing) text = 'Click the line you hear right now';
+    else if (Date.now() < noteUntil) text = note;
+    else if (offset) text = `Your timing: ${Math.abs(offset).toFixed(1)}s ${offset > 0 ? 'sooner' : 'later'}`;
+    else if (version().approx) text = 'From a different cut of the song: timing may be off';
+    const n = box.querySelector('.kw-sync-note');
+    if (n.textContent !== text) n.textContent = text;
+  }
+
+  function buildBar() {
+    const bar = el('div', 'kw-sync-bar');
+    bar.append(
+      button('', 'Line the lyrics up with the song in one click', () => { fixing = !fixing; updateBar(); }, 'kw-fix kw-main'),
+      button('Later', 'The lyrics are ahead of the singing: show them 0.5s later', () => setOffset(offset - STEP)),
+      button('Sooner', 'The lyrics are behind the singing: show them 0.5s sooner', () => setOffset(offset + STEP)),
+      button('Reset', 'Remove your timing fix for this song', () => setOffset(0), 'kw-reset')
+    );
+    if (versions.length > 1) {
+      bar.append(button(`Version ${cur + 1}/${versions.length}`, 'Try another upload of the timed lyrics. Useful when the timing drifts during the song.', () => {
+        show((cur + 1) % versions.length);
+        save();
+        say(`Using version ${cur + 1}, saved for this song`);
+      }));
+    }
+    bar.append(el('div', 'kw-sync-note'));
+    return bar;
+  }
+
+  function onLine(l) {
+    if (fixing) {
+      const pos = position();
+      fixing = false;
+      if (pos != null) setOffset(l.t - (pos - REACTION));
+    } else {
+      document.dispatchEvent(new CustomEvent('kw-seek', { detail: String(Math.max(0, l.t - offset)) }));
+    }
+    userScrollAt = 0;
+  }
+
   function build(mode) {
     const box = el('div', 'kw-sync');
-    const bar = el('div', 'kw-sync-bar');
-    const off = el('span', 'kw-sync-off', '');
-    const showOff = () => { off.textContent = offset ? (offset > 0 ? '+' : '') + offset.toFixed(1) + 's' : ''; };
-    const minus = el('button', '', '−0.5s');
-    const plus = el('button', '', '+0.5s');
-    minus.title = 'Lyrics are early: show them later';
-    plus.title = 'Lyrics are late: show them sooner';
-    minus.addEventListener('click', () => { offset -= 0.5; showOff(); lastIdx = -2; });
-    plus.addEventListener('click', () => { offset += 0.5; showOff(); lastIdx = -2; });
-    bar.append(el('span', 'kw-sync-label', 'Synced · LRCLIB'), minus, plus, off);
-    showOff();
-    box.appendChild(bar);
-
-    data.lines.forEach((l) => {
+    box.appendChild(buildBar());
+    version().lines.forEach((l) => {
       const row = el('div', 'kw-line');
-      const text = l.text || '♪';
       const r = romanMap.get(l.text.trim());
       if (mode === 'replace' && r) {
         row.appendChild(el('div', 'kw-o', r));
       } else {
-        row.appendChild(el('div', 'kw-o', text));
+        row.appendChild(el('div', 'kw-o', l.text || '♪'));
         if (r && mode !== 'off') row.appendChild(el('div', 'kw-r', r));
       }
-      row.addEventListener('click', () => {
-        const v = video();
-        if (v) v.currentTime = Math.max(0, l.t - offset + 0.05);
-        userScrollAt = 0;
-      });
+      row.addEventListener('click', () => onLine(l));
       box.appendChild(row);
     });
     return box;
   }
 
-  function render(force) {
+  function render() {
     const s = MLR.settings();
-    if (s.syncedLyrics === false || !data) {
-      if (document.querySelector('.kw-sync') || MLR.syncActive) removeView();
+    if (s.syncedLyrics === false || !version()) {
+      if (MLR.syncActive || document.querySelector('.kw-sync')) removeView();
       return;
     }
     const c = container();
     if (!c) return;
     const mode = s.romanize === false ? 'off' : (s.ytLyrics || 'under');
-    const sig = curKey + '|' + mode + '|' + romanMap.size;
+    const sig = [song.id, version().id, versions.length, mode, romanMap.size].join('|');
     // Hide YouTube's own (unsynced) lyrics while the synced view is shown.
     for (const ch of c.children) if (!ch.classList.contains('kw-sync')) ch.classList.add('kw-hide');
-    const box = c.querySelector(':scope > .kw-sync');
-    if (box && box.dataset.sig === sig && !force) return;
-    if (box && box.dataset.sig === sig) return;
-    document.querySelectorAll('.kw-sync').forEach((e) => e.remove());
-    const nb = build(mode);
-    nb.dataset.sig = sig;
-    c.prepend(nb);
-    MLR.syncActive = true;
-    lastIdx = -2;
+    if (c.querySelector(':scope > .kw-sync')?.dataset.sig !== sig) {
+      document.querySelectorAll('.kw-sync').forEach((e) => e.remove());
+      const box = build(mode);
+      box.dataset.sig = sig;
+      c.prepend(box);
+      MLR.syncActive = true;
+      lastIdx = -2;
+    }
+    updateBar();
   }
 
   function tick() {
     const box = document.querySelector('.kw-sync');
-    if (!box || !data || isAd()) return;
-    const v = video();
-    if (!v) return;
-    const t = v.currentTime + offset;
+    const v = version();
+    // Between two songs the player already reports the next one: wait for its lyrics.
+    if (!box || !v || isAd() || clock?.id !== song.id) return;
+    const t = position() + offset + LEAD;
     let idx = -1;
-    for (let i = 0; i < data.lines.length; i++) {
-      if (data.lines[i].t <= t) idx = i; else break;
+    for (let i = 0; i < v.lines.length; i++) {
+      if (v.lines[i].t <= t) idx = i; else break;
     }
     if (idx === lastIdx) return;
     lastIdx = idx;
@@ -156,19 +292,13 @@
     }, { passive: true, capture: true });
   }
 
-  MLR.onSettings(() => render(true));
+  MLR.onSettings(() => render());
 
   setInterval(() => {
-    const t = currentTrack();
-    if (t && t.key !== curKey) {
-      curKey = t.key;
-      data = undefined;
-      offset = 0;
-      romanMap = new Map();
-      removeView();
-      request(t);
-    }
-    render(false);
-  }, 700);
-  setInterval(tick, 100);
+    const s = currentSong();
+    // The Song and Video versions of a track have their own id and timing.
+    if (s && (s.id !== song?.id || Math.abs(s.duration - song.duration) > 2)) load(s);
+    else render();
+  }, 500);
+  setInterval(tick, 80);
 })();

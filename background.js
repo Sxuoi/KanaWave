@@ -1,4 +1,6 @@
-// Service worker: default settings and the keyboard shortcut.
+// Service worker: default settings, lookups (covers, timed lyrics) and the keyboard shortcut.
+importScripts('timed.js'); // Timed.rankTimed: picks the best timed lyrics
+
 const DEFAULTS = {
   noVideo: false,        // audio-only mode
   preferSong: true,      // on YouTube Music, press the "Song" side of the Song/Video switch
@@ -86,8 +88,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 });
 
 // ---- Timed lyrics (LRCLIB) for the synced view in YouTube Music's Lyrics tab.
-const CJK_RE = /[぀-ヿ㐀-䶿一-鿿가-힣]/;
-const syncedMem = new Map();
+const timedMem = new Map();
 
 function cleanMeta(rawTitle, rawArtist) {
   let title = (rawTitle || '').normalize('NFKC');
@@ -99,51 +100,40 @@ function cleanMeta(rawTitle, rawArtist) {
   return { title, artist, mainArtist };
 }
 
-// "[01:02.34] text" → [{t: 62.34, text}]; a line may carry several time tags.
-function parseLrc(lrc) {
-  const out = [];
-  for (const raw of lrc.split('\n')) {
-    const tags = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
-    if (!tags.length) continue;
-    const text = raw.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of tags) out.push({ t: Number(m[1]) * 60 + Number(m[2]), text });
-  }
-  return out.sort((a, b) => a.t - b.t);
-}
-
 async function lrclibSearch(params) {
   const r = await fetch('https://lrclib.net/api/search?' + new URLSearchParams(params));
-  return r.ok ? r.json() : [];
+  if (!r.ok) throw new Error('LRCLIB answered ' + r.status); // busy, not "no lyrics": the page asks again
+  return r.json();
 }
 
-async function findSynced(rawTitle, rawArtist, duration) {
+// Usable versions of the song's timed lyrics, best first. `pinnedId` is the version the
+// user fixed or chose for this song earlier: it goes first, so their fix keeps fitting.
+async function findTimed({ title: rawTitle, artist: rawArtist, duration, pinnedId }) {
   const { title, artist, mainArtist } = cleanMeta(rawTitle, rawArtist);
-  const key = norm(title) + '|' + norm(artist) + '|' + Math.round(duration || 0);
-  if (syncedMem.has(key)) return syncedMem.get(key);
-
-  let list = await lrclibSearch({ track_name: title, artist_name: mainArtist });
-  if (!list.some((r) => r.syncedLyrics)) list = await lrclibSearch({ q: `${title} ${mainArtist}`.trim() });
-  const parts = artist.split(/\s*[\/,&•]\s*|\s+x\s+/).map(norm).filter(Boolean);
-  let cands = list.filter((r) => r.syncedLyrics && !r.instrumental)
-    .filter((r) => !parts.length || parts.some((p) => norm(r.artistName).includes(p) || p.includes(norm(r.artistName))));
-  // Same length as what's playing (within 8 s), or the timings won't line up.
-  if (duration) cands = cands.filter((r) => Math.abs((r.duration || 0) - duration) <= 8);
-  // Prefer original-script lyrics (romaji is added by us) and the closest length.
-  cands.sort((a, b) =>
-    (CJK_RE.test(b.syncedLyrics) - CJK_RE.test(a.syncedLyrics)) ||
-    (Math.abs((a.duration || 0) - duration) - Math.abs((b.duration || 0) - duration)));
-  const best = cands[0];
-  const result = best ? { lines: parseLrc(best.syncedLyrics), duration: best.duration, name: `${best.artistName} - ${best.trackName}` } : null;
-  syncedMem.set(key, result);
-  if (syncedMem.size > 100) syncedMem.delete(syncedMem.keys().next().value);
-  return result;
+  const key = norm(rawTitle) + '|' + norm(artist) + '|' + Math.round(duration || 0);
+  let versions = timedMem.get(key);
+  if (!versions) {
+    const about = { title, rawTitle, artist, duration };
+    versions = Timed.rankTimed(await lrclibSearch({ track_name: title, artist_name: mainArtist }), about);
+    if (!versions.length) versions = Timed.rankTimed(await lrclibSearch({ q: `${title} ${mainArtist}`.trim() }), about);
+    timedMem.set(key, versions);
+    if (timedMem.size > 100) timedMem.delete(timedMem.keys().next().value);
+  }
+  const bestId = versions[0]?.id;
+  if (!pinnedId) return { versions, bestId };
+  let pinned = versions.find((v) => v.id === pinnedId);
+  if (!pinned) {
+    const r = await fetch('https://lrclib.net/api/get/' + encodeURIComponent(pinnedId)).catch(() => null);
+    pinned = r?.ok ? Timed.oneVersion(await r.json(), duration) : null;
+  }
+  return { versions: pinned ? [pinned, ...versions.filter((v) => v !== pinned)] : versions, bestId };
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (msg?.type !== 'syncedLyrics') return;
-  findSynced(msg.title, msg.artist, msg.duration)
-    .then((res) => reply({ result: res }))
-    .catch((e) => reply({ result: null, error: String(e?.message || e) }));
+  if (msg?.type !== 'timedLyrics') return;
+  findTimed(msg)
+    .then(reply)
+    .catch((e) => reply({ versions: [], error: String(e?.message || e) }));
   return true;
 });
 
