@@ -94,8 +94,7 @@ Press ⚙ in the popup for the settings:
 - **It stopped working on a site:** YouTube Music or Spotify may have changed their page. Please
   [open an issue](https://github.com/Sxuoi/KanaWave/issues) with the song and what you see.
 
-This is an early version. The Spotify lyrics part has only been tested on a copy of Spotify's lyrics layout
-so far, so reports from real use are welcome.
+This is an early version, so bug reports are welcome.
 
 ## Privacy
 
