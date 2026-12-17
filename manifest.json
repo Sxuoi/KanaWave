@@ -1,0 +1,83 @@
+{
+  "manifest_version": 3,
+  "name": "KanaWave — Romaji Lyrics & Audio Mode",
+  "version": "1.3.0",
+  "description": "Audio-only toggle for YouTube Music and Spotify, plus romanized Japanese, Korean and Chinese lyrics from Genius in a small popup.",
+  "permissions": [
+    "storage",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "https://open.spotify.com/*",
+    "https://genius.com/*",
+    "https://lrclib.net/*",
+    "https://itunes.apple.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "KanaWave",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/ytmusic.js",
+        "content/ytmusic-lyrics.js",
+        "content/ytmusic-synced.js"
+      ],
+      "css": [
+        "content/novideo.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "content/ytmusic-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "content/common.js",
+        "content/spotify.js",
+        "content/spotify-lyrics.js"
+      ],
+      "css": [
+        "content/novideo.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-video": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "Turn audio-only mode on or off"
+    }
+  }
+}

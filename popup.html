@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>KanaWave</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img id="art" alt="">
+    <div class="meta">
+      <div id="title">Nothing playing</div>
+      <div id="artist">Play a song on YouTube Music or Spotify</div>
+    </div>
+    <label class="switch" title="Audio only (Alt+Shift+V)">
+      <input type="checkbox" id="noVideo"><span class="slider"></span>
+    </label>
+  </header>
+  <div class="audio-label">Audio only</div>
+
+  <div class="tools">
+    <form id="searchForm" class="search">
+      <input id="query" placeholder="Wrong lyrics? Search Genius…">
+    </form>
+    <button id="refresh" title="Search again">↻</button>
+    <button id="gear" title="Settings">⚙</button>
+  </div>
+
+  <section id="settings" hidden>
+    <label class="opt"><input type="checkbox" id="romanize"> Romanize Japanese, Korean, Chinese</label>
+    <label class="opt"><input type="checkbox" id="showOriginal"> Show original line under the romaji</label>
+    <label class="opt"><input type="checkbox" id="syncedLyrics"> YouTube Music: moving lyrics in time with the song</label>
+    <label class="opt"><input type="checkbox" id="preferSong"> YouTube Music: switch music videos to "Song"</label>
+    <label class="opt">Lyrics on YouTube Music &amp; Spotify:
+      <select id="ytLyrics">
+        <option value="under">Romaji under original</option>
+        <option value="replace">Romaji only</option>
+        <option value="off">Leave as is</option>
+      </select>
+    </label>
+  </section>
+
+  <div id="status"></div>
+  <main id="lyrics"></main>
+  <footer id="source"></footer>
+
+  <script src="romanize.js"></script>
+  <script src="lyrics.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
