@@ -7,7 +7,8 @@ const DEFAULTS = {
   romanize: true,        // romanize Japanese / Korean / Chinese lyrics
   showOriginal: true,    // popup: show the original line under the romanized one
   ytLyrics: 'under',     // lyrics on the sites: 'under' | 'replace' | 'off'
-  syncedLyrics: true     // YouTube Music Lyrics tab: moving lyrics in time with the song
+  syncedLyrics: true,    // YouTube Music Lyrics tab: moving lyrics in time with the song
+  blockAdsYt: true       // YouTube Music ad blocker
 };
 
 // ---- Romanizing for content scripts, done in an offscreen page (needs DOM + dictionary files).

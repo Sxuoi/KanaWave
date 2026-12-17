@@ -18,6 +18,7 @@ video so you only listen.
 | Lyrics that move with the song | ✅ added by KanaWave | built into Spotify |
 | Lyrics popup from the toolbar | ✅ | ✅ |
 | Audio-only mode | ✅ | ✅ |
+| Ad blocker | ✅ | no |
 
 ### Romanized lyrics
 - Japanese becomes romaji, Korean uses Revised Romanization, and Chinese becomes pinyin with tone marks.
@@ -48,6 +49,10 @@ video so you only listen.
   video at all, so a small amount still downloads.
 - On Spotify it hides Canvas loops and music-video pictures.
 - Turn it on or off in the popup, or press **Alt+Shift+V**.
+
+### Ad blocker for YouTube Music
+- Removes the ads before each song, so it starts right away.
+- On by default. Turn it off under ⚙ in the popup.
 
 ## Installation
 
@@ -86,6 +91,7 @@ Press ⚙ in the popup for the settings:
 | Show original line under the romaji | Shows both lines in the popup | On |
 | YouTube Music: moving lyrics in time with the song | Scrolls and lights up the Lyrics tab | On |
 | YouTube Music: switch music videos to "Song" | In audio-only mode, presses YouTube Music's own Song button when it's available | On |
+| YouTube Music: block ads | Removes the ads before songs | On |
 | Lyrics on YouTube Music & Spotify | Romaji under original, Romaji only, or Leave as is | Romaji under original |
 
 ## Troubleshooting
@@ -98,6 +104,8 @@ Press ⚙ in the popup for the settings:
   and drift later in the song, try another **Version**.
 - **No lyrics for a song you know has them:** KanaWave shows nothing when it can't confirm the song. Search for it
   in the popup with the title and the artist.
+- **YouTube Music won't play, or complains about ad blockers:** turn off **YouTube Music: block ads** under ⚙ and
+  reload the tab.
 - **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
 - **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
   readings.
