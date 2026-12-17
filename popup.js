@@ -2,8 +2,8 @@
 const $ = (id) => document.getElementById(id);
 const MUSIC_URLS = ['https://music.youtube.com/*', 'https://open.spotify.com/*'];
 const CACHE_MAX = 150;
-const TOGGLES = ['noVideo', 'preferSong', 'romanize', 'showOriginal', 'syncedLyrics', 'blockAdsYt'];
-const DEFAULTS = { noVideo: false, preferSong: true, romanize: true, showOriginal: true, ytLyrics: 'under', syncedLyrics: true, blockAdsYt: true };
+const TOGGLES = ['noVideo', 'preferSong', 'romanize', 'showOriginal', 'syncedLyrics', 'blockAdsYt', 'blockAdsSpotify'];
+const DEFAULTS = { noVideo: false, preferSong: true, romanize: true, showOriginal: true, ytLyrics: 'under', syncedLyrics: true, blockAdsYt: true, blockAdsSpotify: false };
 
 let settings = { ...DEFAULTS };
 let track = null;      // {site, title, artist, artwork, playing}

@@ -8,7 +8,8 @@ const DEFAULTS = {
   showOriginal: true,    // popup: show the original line under the romanized one
   ytLyrics: 'under',     // lyrics on the sites: 'under' | 'replace' | 'off'
   syncedLyrics: true,    // YouTube Music Lyrics tab: moving lyrics in time with the song
-  blockAdsYt: true       // YouTube Music ad blocker
+  blockAdsYt: true,      // YouTube Music ad blocker
+  blockAdsSpotify: false // Spotify ad blocker: their rules forbid it and accounts can be suspended, so it's opt-in
 };
 
 // ---- Romanizing for content scripts, done in an offscreen page (needs DOM + dictionary files).
@@ -145,6 +146,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   const missing = {};
   for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in cur)) missing[k] = v;
   if (Object.keys(missing).length) await chrome.storage.sync.set(missing);
+  await chrome.storage.sync.remove('spotifyAdsOff'); // a test version's name for blockAdsSpotify
   // Before 1.5 wrong songs could be saved here; they're looked up again when needed.
   const old = Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith('cache:') || k.startsWith('art:'));
   if (old.length) await chrome.storage.local.remove(old);

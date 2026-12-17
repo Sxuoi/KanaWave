@@ -18,7 +18,7 @@ video so you only listen.
 | Lyrics that move with the song | ✅ added by KanaWave | built into Spotify |
 | Lyrics popup from the toolbar | ✅ | ✅ |
 | Audio-only mode | ✅ | ✅ |
-| Ad blocker | ✅ | no |
+| Ad blocker | ✅ on by default | ⚠️ optional, off by default |
 
 ### Romanized lyrics
 - Japanese becomes romaji, Korean uses Revised Romanization, and Chinese becomes pinyin with tone marks.
@@ -50,9 +50,12 @@ video so you only listen.
 - On Spotify it hides Canvas loops and music-video pictures.
 - Turn it on or off in the popup, or press **Alt+Shift+V**.
 
-### Ad blocker for YouTube Music
-- Removes the ads before each song, so it starts right away.
-- On by default. Turn it off under ⚙ in the popup.
+### Ad blocker
+- **YouTube Music:** removes the ads before each song, so it starts right away. On by default.
+- **Spotify:** mutes audio ads and skips to their end. **Off by default**, because Spotify's
+  [rules](https://www.spotify.com/us/legal/user-guidelines/) forbid blocking ads and they can suspend accounts
+  that do it. To use it at your own risk, tick **Spotify: block ads** under ⚙ in the popup, then reload the
+  Spotify tab. It's experimental: so far it has only been tested on a mock page, not with real Spotify ads.
 
 ## Installation
 
@@ -92,6 +95,7 @@ Press ⚙ in the popup for the settings:
 | YouTube Music: moving lyrics in time with the song | Scrolls and lights up the Lyrics tab | On |
 | YouTube Music: switch music videos to "Song" | In audio-only mode, presses YouTube Music's own Song button when it's available | On |
 | YouTube Music: block ads | Removes the ads before songs | On |
+| Spotify: block ads | Mutes audio ads and skips to their end (Spotify can suspend your account for this) | Off |
 | Lyrics on YouTube Music & Spotify | Romaji under original, Romaji only, or Leave as is | Romaji under original |
 
 ## Troubleshooting
@@ -106,6 +110,8 @@ Press ⚙ in the popup for the settings:
   in the popup with the title and the artist.
 - **YouTube Music won't play, or complains about ad blockers:** turn off **YouTube Music: block ads** under ⚙ and
   reload the tab.
+- **An ad still plays on Spotify:** the Spotify ad blocker is off unless you turn it on. If it's on, reload the
+  Spotify tab.
 - **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
 - **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
   readings.
