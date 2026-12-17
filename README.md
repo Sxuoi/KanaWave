@@ -1,38 +1,125 @@
-# KanaWave — Romaji Lyrics & Audio Mode (Chrome extension)
+# KanaWave
 
-For YouTube Music (music.youtube.com) and the Spotify Web Player (open.spotify.com).
+A Chrome extension for **YouTube Music** and the **Spotify Web Player**. It puts romanized lyrics under
+Japanese, Korean and Chinese songs, moves YouTube Music's lyrics in time with the song, and can hide the
+video so you only listen.
 
-## What it does
-- **Audio only**: hides the video and shows the cover art instead. On YouTube Music it also presses the
-  "Song" side of the Song/Video switch when a song has one; when it doesn't, it drops the video to the
-  lowest quality (144p, about 60 kbps of video) so it uses very little data. On Spotify it hides Canvas
-  loops and music-video pictures. Shortcut: **Alt+Shift+V**.
-- **The sites' own lyrics**: in YouTube Music's Lyrics tab and in Spotify's lyrics view, Japanese / Korean /
-  Chinese lines get their romaji right under them (or, under ⚙ in the popup, choose "Romaji only" or
-  "Leave as is"). On Spotify the romaji scrolls and lights up with the line.
-- **Moving lyrics on YouTube Music**: the Lyrics tab scrolls and lights up the current line in time with the
-  song, like Spotify (timings from LRCLIB, matched to the song's length). Click a line to jump there;
-  −0.5s / +0.5s nudge the timing if it's off. Songs with no timed lyrics keep YouTube's normal lyrics.
-  Turn it off under ⚙ in the popup.
-- **Romanized lyrics in a small popup**: click the extension's icon (top right) and a little window drops
-  down with the lyrics of what's playing. The audio-only switch is at its top; the ⚙ button holds the
-  other settings. Lyrics come from:
-  1. Genius Romanizations (the romanized versions people write on Genius), if there is one
-  2. otherwise the original lyrics from Genius, romanized automatically:
-     Japanese → romaji (kuromoji + wanakana), Korean → Revised Romanization, Chinese → pinyin with tone marks
-  3. otherwise LRCLIB
-  English, Indonesian and other Latin-script lyrics are shown as they are.
+| Original | What KanaWave adds |
+|---|---|
+| 君は東京へ行ってしまった | kimi wa toukyou e itteshimatta |
+| 사랑해요 | saranghaeyo |
+| 我爱你 | wǒ ài nǐ |
 
-## Install
-1. Open `chrome://extensions`, turn on **Developer mode** (top right).
-2. Click **Load unpacked** and choose this folder (the one with `manifest.json`).
-3. Reload any YouTube Music / Spotify tab that was already open.
-4. Pin it (puzzle-piece icon → pin) and click it while a song plays.
+## Features
 
-If lyrics say "Genius search failed (403)", open genius.com once in a normal tab, then press ↻ in the popup.
+| | YouTube Music | Spotify Web Player |
+|---|:---:|:---:|
+| Romanized lyrics in the site's own lyrics view | ✅ | ✅ |
+| Lyrics that move with the song | ✅ added by KanaWave | built into Spotify |
+| Lyrics popup from the toolbar | ✅ | ✅ |
+| Audio-only mode | ✅ | ✅ |
 
-## Files
-- `content/` – page scripts (audio-only mode, now-playing detection, YouTube Music Lyrics tab)
-- `popup.*` – the drop-down window; `lyrics.js` – Genius/LRCLIB search; `romanize.js` – romanization
-- `offscreen.*` – hidden page that keeps the Japanese dictionary loaded (used by the popup and the Lyrics tab)
-- `lib/` – kuromoji (Apache-2.0) with its dictionary, wanakana (MIT), pinyin-pro (MIT)
+### Romanized lyrics
+- Japanese becomes romaji, Korean uses Revised Romanization, and Chinese becomes pinyin with tone marks.
+- The romanized line sits under the original. You can also show only the romanized line, or turn it off.
+- English, Indonesian and other Latin-script lyrics stay as they are.
+
+### Moving lyrics on YouTube Music
+- The Lyrics tab scrolls by itself and lights up the current line.
+- Click a line to jump to that part of the song.
+- If the timing is off, nudge it with **−0.5s** and **+0.5s**.
+- Songs without timed lyrics keep YouTube Music's normal lyrics, with the romanized lines added.
+
+### Lyrics popup
+- Click the extension's icon to see the lyrics of the song that's playing, without leaving the page.
+- It looks for a version romanized by people on Genius first. If there isn't one, it romanizes the original
+  lyrics from Genius, and uses LRCLIB as a backup.
+- If it picks the wrong song, search for the right one in the box at the top.
+
+### Audio-only mode
+- Hides the video and shows the album cover instead.
+- On YouTube Music it lowers the hidden video to 144p to save data. The player won't play without any
+  video at all, so a small amount still downloads.
+- On Spotify it hides Canvas loops and music-video pictures.
+- Turn it on or off in the popup, or press **Alt+Shift+V**.
+
+## Installation
+
+KanaWave isn't in the Chrome Web Store, so you load it from a folder. You need Chrome 116 or newer. Other
+Chromium browsers, such as Edge and Brave, should work too.
+
+1. **Download it.** On this page, click **Code → Download ZIP**, then unzip it. Or use Git:
+   ```
+   git clone https://github.com/Sxuoi/KanaWave.git
+   ```
+2. **Put the folder somewhere permanent.** The browser loads the extension from there, so it stops working
+   if you move or delete the folder.
+3. **Open the extensions page.** Go to `chrome://extensions` and turn on **Developer mode** (top right).
+4. **Load it.** Click **Load unpacked** and choose the folder that has `manifest.json` directly inside. After
+   unzipping, that can be a `KanaWave-main` folder inside another `KanaWave-main` folder.
+5. **Pin it.** Click the puzzle-piece icon in the toolbar, then the pin next to KanaWave.
+6. **Reload** any YouTube Music or Spotify tab that was already open, and play a song.
+
+### Updating
+1. Download the new ZIP and replace the files in your folder, or run `git pull` inside it.
+2. On `chrome://extensions`, press the reload button ↻ on the KanaWave card.
+3. Reload your YouTube Music or Spotify tab.
+
+## How to use it
+
+- **Lyrics on the site:** open the **Lyrics** tab on YouTube Music, or the lyrics view (microphone button) on
+  Spotify.
+- **Lyrics in the popup:** click the KanaWave icon while a song plays.
+- **Audio only:** use the switch at the top right of the popup, or press **Alt+Shift+V**.
+
+Press ⚙ in the popup for the settings:
+
+| Setting | What it does | Default |
+|---|---|:---:|
+| Romanize Japanese, Korean, Chinese | Turns romanized lyrics on or off everywhere | On |
+| Show original line under the romaji | Shows both lines in the popup | On |
+| YouTube Music: moving lyrics in time with the song | Scrolls and lights up the Lyrics tab | On |
+| YouTube Music: switch music videos to "Song" | In audio-only mode, presses YouTube Music's own Song button when it's available | On |
+| Lyrics on YouTube Music & Spotify | Romaji under original, Romaji only, or Leave as is | Romaji under original |
+
+## Troubleshooting
+
+- **Nothing shows up:** reload the YouTube Music or Spotify tab. Tabs that were open before you installed or
+  updated KanaWave need one reload.
+- **"Genius search failed (403)":** open [genius.com](https://genius.com) once in a normal tab, then press ↻ in
+  the popup.
+- **The first Japanese song is slow:** the Japanese dictionary takes about 2 seconds to load the first time.
+- **A romanized word looks wrong:** automatic romanization can misread some words, mostly kanji with several
+  readings.
+- **It stopped working on a site:** YouTube Music or Spotify may have changed their page. Please
+  [open an issue](https://github.com/Sxuoi/KanaWave/issues) with the song and what you see.
+
+This is an early version. The Spotify lyrics part has only been tested on a copy of Spotify's lyrics layout
+so far, so reports from real use are welcome.
+
+## Privacy
+
+KanaWave has no account, ads or tracking. To find lyrics and covers, it sends the song's title and artist to
+[Genius](https://genius.com), [LRCLIB](https://lrclib.net) and Apple's iTunes Search. Automatic romanization
+happens on your computer.
+
+## Project files
+
+| Path | Purpose |
+|---|---|
+| `content/` | Scripts for the YouTube Music and Spotify pages |
+| `popup.*` | The toolbar popup |
+| `background.js` | Timed lyrics, album covers, default settings and the shortcut |
+| `lyrics.js` | Lyrics search on Genius and LRCLIB |
+| `romanize.js`, `offscreen.*` | Romanization, and the hidden page that keeps the dictionary loaded |
+| `lib/` | Bundled libraries and the Japanese dictionary, with their licenses |
+
+## Credits
+
+- [kuromoji.js](https://github.com/takuyaa/kuromoji.js) (Apache-2.0) with the IPADIC dictionary: splits and
+  reads Japanese text
+- [WanaKana](https://github.com/WaniKani/WanaKana) (MIT): kana to romaji
+- [pinyin-pro](https://github.com/zh-lx/pinyin-pro) (MIT): Chinese to pinyin
+- Lyrics from Genius and LRCLIB, album covers from Apple's iTunes Search
+
+KanaWave isn't affiliated with YouTube, Spotify, Genius, LRCLIB or Apple.
